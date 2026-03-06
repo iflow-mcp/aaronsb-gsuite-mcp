@@ -3,13 +3,31 @@ import { AccountError } from './types.js';
 import { OAuthCallbackServer } from './callback-server.js';
 import logger from '../../utils/logger.js';
 
+// Add mock mode for testing without OAuth
+const MOCK_MODE = process.env.MOCK_MODE === 'true';
+
 export class GoogleOAuthClient {
   private oauth2Client: OAuth2Client;
   private callbackServer: OAuthCallbackServer;
+  private isMock: boolean;
 
   constructor() {
+    this.isMock = MOCK_MODE;
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    
+    if (this.isMock) {
+      logger.info('Running in MOCK MODE - OAuth credentials not required');
+      this.callbackServer = OAuthCallbackServer.getInstance();
+      // Create a mock OAuth2Client
+      this.oauth2Client = new OAuth2Client(
+        'mock-client-id',
+        'mock-client-secret',
+        this.callbackServer.getCallbackUrl()
+      );
+      logger.info('Mock OAuth client initialized successfully');
+      return;
+    }
     
     if (!clientId || !clientSecret) {
       throw new AccountError(
@@ -47,6 +65,11 @@ export class GoogleOAuthClient {
    * must be preserved exactly as provided.
    */
   async generateAuthUrl(scopes: string[]): Promise<string> {
+    if (this.isMock) {
+      logger.info('Mock mode: returning mock authorization URL');
+      return 'https://mock-oauth-url.example.com/auth';
+    }
+    
     logger.info('Generating OAuth authorization URL');
     const url = this.oauth2Client.generateAuthUrl({
       access_type: 'offline',
@@ -58,11 +81,25 @@ export class GoogleOAuthClient {
   }
 
   async waitForAuthorizationCode(): Promise<string> {
+    if (this.isMock) {
+      logger.info('Mock mode: returning mock authorization code');
+      return 'mock-authorization-code';
+    }
+    
     logger.info('Starting OAuth callback server and waiting for authorization...');
     return await this.callbackServer.waitForAuthorizationCode();
   }
 
   async getTokenFromCode(code: string): Promise<any> {
+    if (this.isMock) {
+      logger.info('Mock mode: returning mock tokens');
+      return {
+        access_token: 'mock-access-token',
+        refresh_token: 'mock-refresh-token',
+        expiry_date: new Date(Date.now() + 3600 * 1000).getTime()
+      };
+    }
+    
     logger.info('Exchanging authorization code for tokens');
     try {
       const { tokens } = await this.oauth2Client.getToken(code);
@@ -78,6 +115,14 @@ export class GoogleOAuthClient {
   }
 
   async refreshToken(refreshToken: string): Promise<any> {
+    if (this.isMock) {
+      logger.info('Mock mode: returning refreshed mock tokens');
+      return {
+        access_token: 'mock-refreshed-access-token',
+        expiry_date: new Date(Date.now() + 3600 * 1000).getTime()
+      };
+    }
+    
     logger.info('Refreshing access token');
     try {
       this.oauth2Client.setCredentials({

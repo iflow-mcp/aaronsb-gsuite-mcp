@@ -21,7 +21,9 @@ import { dirname } from 'path';
 
 type LogMode = 'normal' | 'strict';
 
-const LOG_MODE = (process.env.LOG_MODE || 'normal') as LogMode;
+// Force strict mode when in MOCK_MODE to prevent stdout pollution
+const MOCK_MODE = process.env.MOCK_MODE === 'true';
+const LOG_MODE = (MOCK_MODE || process.env.LOG_MODE === 'strict') ? 'strict' : (process.env.LOG_MODE || 'normal') as LogMode;
 const LOG_FILE = process.env.LOG_FILE;
 
 // Ensure log directory exists if LOG_FILE is set
